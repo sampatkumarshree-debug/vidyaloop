@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.data/
+.DS_Store
+*.log
+.env
+.env.local
+coverage/
+.vite/
+*.tsbuildinfo
+.work/
+.playwright-mcp/
+test-results/
+playwright-report/
+__pycache__/

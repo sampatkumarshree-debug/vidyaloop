@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vidyaloop
+          POSTGRES_PASSWORD: vidyaloop_ci_password
+          POSTGRES_DB: vidyaloop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Typecheck (web + server)
+        run: npm run typecheck
+
+      - name: Unit & integration tests (including live Postgres + Redis)
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://vidyaloop:vidyaloop_ci_password@localhost:5432/vidyaloop
+          TEST_REDIS_URL: redis://localhost:6379
+
+      - name: Build front-end
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite
+        run: npm run test:e2e
+        env:
+          CI: "true"
+
+      - name: Smoke test the production server (Postgres + Redis)
+        run: |
+          npm start &
+          SERVER_PID=$!
+          npx --yes wait-on http://localhost:3000/api/ready --timeout 30000
+          SMOKE_URL=http://localhost:3000 node scripts/smoke-test.mjs
+          kill $SERVER_PID
+        env:
+          NODE_ENV: production
+          PORT: 3000
+          SESSION_SECRET: ci-production-secret-key-at-least-32-chars-long
+          DATABASE_URL: postgres://vidyaloop:vidyaloop_ci_password@localhost:5432/vidyaloop
+          REDIS_URL: redis://localhost:6379
+          VIDYALOOP_STEP_DELAY_MS: 0

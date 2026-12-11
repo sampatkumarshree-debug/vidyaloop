@@ -1,0 +1,41 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://vidyaloop:vidyaloop@postgres:5432/vidyaloop
+      REDIS_URL: redis://redis:6379
+      LLM_PROVIDER: auto
+      SESSION_SECRET: replace-with-at-least-32-random-characters
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vidyaloop
+      POSTGRES_PASSWORD: vidyaloop
+      POSTGRES_DB: vidyaloop
+    ports:
+      - "5432:5432"
+    volumes:
+      - vidyaloop_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vidyaloop"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  vidyaloop_pg:
