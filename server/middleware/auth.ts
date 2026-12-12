@@ -77,7 +77,7 @@ export function setAuthCookie(res: Response, accountId: string): void {
   const token = issueSessionToken(accountId);
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: "strict",
     secure: config.isProd,
     maxAge: TOKEN_TTL_MS,
     path: "/",
@@ -85,7 +85,40 @@ export function setAuthCookie(res: Response, accountId: string): void {
 }
 
 export function clearAuthCookie(res: Response): void {
-  res.clearCookie(SESSION_COOKIE, { path: "/" });
+  res.clearCookie(SESSION_COOKIE, { sameSite: "strict", path: "/" });
+}
+
+/**
+ * Defense-in-depth CSRF guard for state-mutating API endpoints.
+ * Complements SameSite=Strict cookies by validating browser Origin / Sec-Fetch-Site
+ * headers on non-safe HTTP methods against the request Host.
+ */
+export function csrfProtection(req: Request, res: Response, next: NextFunction): void {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
+    return next();
+  }
+
+  const fetchSite = req.header("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "same-site" && fetchSite !== "none") {
+    res.status(403).json({ error: "cross-site request blocked" });
+    return;
+  }
+
+  const host = req.get("host");
+  const origin = req.header("origin");
+  if (origin && host) {
+    try {
+      if (new URL(origin).host !== host) {
+        res.status(403).json({ error: "cross-site request blocked" });
+        return;
+      }
+    } catch {
+      res.status(403).json({ error: "invalid request origin" });
+      return;
+    }
+  }
+
+  next();
 }
 
 export function requireAuth(req: AuthRequest, res: Response, next: NextFunction): void {

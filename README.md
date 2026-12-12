@@ -101,10 +101,12 @@ Express (Node, tsx)                 │   diagnose → remediate → done  │
    │        · analytics counters     └── Simulation (deterministic, default)
 ```
 
-Redis does three real jobs: durable session state + replayable per-session event logs,
-cross-instance pub/sub that fans agent events to every SSE client, and global analytics
-counters. With no `REDIS_URL`, an in-process store transparently takes over so the app still
-runs (single instance).
+VidyaLoop supports a four-tier `Store` abstraction (`server/redis.ts` & `server/store/postgresStore.ts`):
+
+1. **`PostgresStore` (`pg`)** — durable production storage (used with Neon PostgreSQL when `DATABASE_URL` is configured; runs idempotent schema migrations at boot), optionally paired with **`RedisStore`** for cross-instance SSE pub/sub.
+2. **`RedisStore` (`ioredis`)** — durable session state, replayable per-session event logs, global analytics counters, and cross-instance SSE pub/sub when `REDIS_URL` is configured.
+3. **`FileStore`** — local JSON snapshot fallback (`.data/vidyaloop-store.json`) when neither `DATABASE_URL` nor `REDIS_URL` is set. Note: local disk is ephemeral on stateless cloud containers unless a persistent volume is mounted.
+4. **`MemoryStore`** — ephemeral in-process store used in automated tests (`NODE_ENV=test`) or when persistent backends are unavailable. **Volatility warning:** under `MemoryStore`, all sessions, student accounts, spaced-repetition schedules, and leaderboards are lost on process restart and are not shared across multiple server replicas. Always set `DATABASE_URL` (e.g., Neon PostgreSQL) and/or `REDIS_URL` for production deployments.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design and the autonomous loop
 state machine.

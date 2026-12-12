@@ -50,6 +50,8 @@ export const api = {
   presets: () => jget<{ presets: GoalPreset[] }>("/api/presets"),
   curriculum: () => jget<{ curriculum: CurriculumTree }>("/api/curriculum"),
   stats: () => jget<{ stats: AggregateStats }>("/api/stats"),
+  getSession: (id: string) =>
+    jget<{ session: SessionState; events: AgentEvent[] }>(`/api/sessions/${encodeURIComponent(id)}`),
   createSession: (body: CreateSessionRequest) =>
     jsend<{ session: SessionState }>("POST", "/api/sessions", body),
   answer: (id: string, questionId: string, answer: number | string) =>

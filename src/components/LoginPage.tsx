@@ -200,10 +200,10 @@ export default function LoginPage({ onAuthenticated }: { onAuthenticated: (p: Pr
       </aside>
 
       {/* Right Auth Panel */}
-      <main className="flex items-center justify-center bg-slate-50 px-4 py-10 sm:px-8 lg:col-span-6">
-        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-lift sm:p-8">
+      <main className="flex items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950 sm:px-8 lg:col-span-6">
+        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-lift dark:border-slate-800 dark:bg-slate-900 sm:p-8">
           {/* Segmented Tabs */}
-          <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+          <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             {(
               [
                 ["login", "Student Sign In"],

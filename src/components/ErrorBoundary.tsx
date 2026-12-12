@@ -23,13 +23,15 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="grid min-h-screen place-items-center bg-slate-50 px-4">
-          <div className="panel panel-pad max-w-md text-center space-y-4">
+        <div className="grid min-h-screen place-items-center bg-slate-50 px-4 dark:bg-slate-950">
+          <div className="panel panel-pad max-w-md space-y-4 text-center">
             <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-diagnostician/10 text-xl font-bold text-diagnostician">
               !
             </div>
-            <h1 className="text-lg font-extrabold text-slate-900">Something went wrong</h1>
-            <p className="text-xs text-slate-500">{this.state.message}</p>
+            <h1 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">
+              Something went wrong
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{this.state.message}</p>
             <button type="button" onClick={() => window.location.reload()} className="btn-primary w-full">
               Reload VidyaLoop
             </button>

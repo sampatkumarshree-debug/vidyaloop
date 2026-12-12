@@ -25,6 +25,7 @@
     "format:check": "prettier --check \"{server,src,shared,scripts,test,e2e}/**/*.{ts,tsx,mjs}\""
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
     "compression": "^1.7.5",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -36,6 +37,8 @@
     "pg": "^8.23.1",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
+    "react-router-dom": "^7.18.7",
+    "sonner": "^2.0.8",
     "tesseract.js": "^5.1.1",
     "tsx": "^4.19.2",
     "unpdf": "^3.0.0",

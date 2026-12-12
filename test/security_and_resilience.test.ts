@@ -191,4 +191,23 @@ describe("open-ended diagnostician fallback", () => {
     expect(weak.correct).toBe(false);
     expect(weak.score).toBe(0);
   });
+
+  it("blocks cross-origin and cross-site mutating requests via CSRF protection", async () => {
+    const crossOrigin = await request(app)
+      .post("/api/auth/logout")
+      .set("Origin", "https://evil.example")
+      .set("Host", "localhost:3000");
+    expect(crossOrigin.status).toBe(403);
+    expect(crossOrigin.body.error).toBe("cross-site request blocked");
+
+    const crossSite = await request(app).post("/api/auth/logout").set("Sec-Fetch-Site", "cross-site");
+    expect(crossSite.status).toBe(403);
+
+    const sameOrigin = await request(app)
+      .post("/api/auth/logout")
+      .set("Origin", "http://localhost:3000")
+      .set("Host", "localhost:3000")
+      .set("Sec-Fetch-Site", "same-origin");
+    expect(sameOrigin.status).toBe(200);
+  });
 });

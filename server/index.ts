@@ -20,6 +20,7 @@ import { studentRouter } from "./routes/student";
 import { examRouter } from "./routes/exam";
 import { eventsRouter } from "./routes/events";
 import { rateLimit } from "./middleware/rateLimit";
+import { csrfProtection } from "./middleware/auth";
 
 // Build the Express app and initialize the store. Exported so tests can drive it
 // with supertest without binding a port.
@@ -75,6 +76,7 @@ export async function createApp(): Promise<Express> {
     }),
   );
 
+  app.use("/api", csrfProtection);
   app.use("/api", healthRouter);
   app.use("/api", metaRouter);
   app.use("/api/sessions", rateLimit({ windowMs: 60_000, max: 40, prefix: "sessions" }), sessionsRouter);

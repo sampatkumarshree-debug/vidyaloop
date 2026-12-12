@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import Avatar, { randomAvatar } from "./Avatar";
 import {
   levelFromXp,
@@ -9,10 +10,12 @@ import {
 } from "../utils/leveling";
 import { cx } from "../util";
 import type { AvatarConfig } from "../../shared/types";
+import { EmptyState } from "./ui";
 
 const BASE_AVATAR: AvatarConfig = randomAvatar();
 
 export default function LevelingTab({ xp, avatar }: { xp: number; avatar?: AvatarConfig }) {
+  const navigate = useNavigate();
   const level = levelFromXp(xp);
   const progress = levelProgress(xp);
   const toNext = xpToNextLevel(xp);
@@ -31,23 +34,32 @@ export default function LevelingTab({ xp, avatar }: { xp: number; avatar?: Avata
       <div className="panel panel-pad flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
         <Avatar config={base} size={150} />
         <div className="relative w-full sm:flex-1">
-          <div className="rounded-2xl border border-brand-200 bg-brand-50 px-5 py-4 text-center text-sm font-semibold text-brand-700 sm:text-left">
+          <div className="rounded-2xl border border-brand-200 bg-brand-50 px-5 py-4 text-center text-sm font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-200 sm:text-left">
             {message}
           </div>
-          {/* speech-bubble tail (points up on mobile, left on desktop) */}
-          <div className="absolute left-1/2 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border-l border-t border-brand-200 bg-brand-50 sm:left-0 sm:top-1/2" />
+          <div className="absolute left-1/2 top-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border-l border-t border-brand-200 bg-brand-50 dark:border-brand-500/30 dark:bg-slate-900 sm:left-0 sm:top-1/2" />
         </div>
       </div>
+
+      {xp === 0 && (
+        <EmptyState
+          title="Start your first VTU module to earn XP"
+          description="Complete an adaptive tutoring session to earn 25+ XP per concept and unlock avatar gear."
+          actionLabel="Browse VTU courses"
+          onAction={() => navigate("/")}
+          actionVariant="primary"
+        />
+      )}
 
       {/* XP / Level card */}
       <div className="panel panel-pad">
         <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-full bg-brand-50 text-3xl font-extrabold text-brand-700 ring-2 ring-brand-200">
+          <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-full bg-brand-50 text-3xl font-extrabold text-brand-700 ring-2 ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/40">
             {level}
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between">
-              <span className="text-lg font-bold text-slate-900">
+              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 {level === 0
                   ? "Beginner"
                   : (ACCESSORY_UNLOCKS.find((u) => u.level === level)?.label ?? `Level ${level}`)}
@@ -56,9 +68,16 @@ export default function LevelingTab({ xp, avatar }: { xp: number; avatar?: Avata
                 {xp} XP{!isMax && ` · ${toNext} XP to go`}
               </span>
             </div>
-            <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              role="progressbar"
+              aria-label="Level XP progress"
+              aria-valuenow={Math.round(progress * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="mt-2 h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+            >
               <div
-                className="h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-600 transition-all duration-700"
+                className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all duration-700"
                 style={{ width: `${Math.round(progress * 100)}%` }}
               />
             </div>
@@ -89,15 +108,15 @@ export default function LevelingTab({ xp, avatar }: { xp: number; avatar?: Avata
               <div
                 key={unlock.level}
                 className={cx(
-                  "panel flex flex-col items-center gap-2 py-4 px-2 text-center transition",
-                  unlocked ? "bg-white" : "bg-slate-50",
+                  "panel flex flex-col items-center gap-2 px-2 py-4 text-center transition",
+                  unlocked ? "bg-white dark:bg-slate-900" : "bg-slate-50 dark:bg-slate-950/60",
                 )}
               >
                 <div className={cx("relative", !unlocked && "opacity-30 grayscale")}>
                   <Avatar config={previewConfig} size={64} />
                   {!unlocked && (
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-sm font-bold text-slate-500">
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300">
                         ?
                       </span>
                     </div>
@@ -105,7 +124,10 @@ export default function LevelingTab({ xp, avatar }: { xp: number; avatar?: Avata
                 </div>
                 <div>
                   <div
-                    className={cx("text-xs font-semibold", unlocked ? "text-slate-900" : "text-slate-400")}
+                    className={cx(
+                      "text-xs font-semibold",
+                      unlocked ? "text-slate-900 dark:text-slate-100" : "text-slate-400",
+                    )}
                   >
                     {unlocked ? `${unlock.emoji} ${unlock.label}` : `Lv. ${unlock.level}`}
                   </div>

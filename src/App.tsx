@@ -1,217 +1,227 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import type {
-  AgentEvent,
-  AggregateStats,
-  CreateSessionRequest,
-  CurriculumTree,
-  GoalPreset,
-  Lesson,
-  SessionMode,
-  SessionState,
-} from "../shared/types";
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Toaster, toast } from "sonner";
+import type { CreateSessionRequest, SessionMode } from "../shared/types";
 import { NIVEAUX } from "../shared/types";
-import { api, streamSession, type RuntimeInfo, type StreamStatus } from "./api";
+import { api } from "./api";
 import Header from "./components/Header";
 import type { Profile } from "./components/ProfileSetup";
-import { computeSessionXp } from "./utils/leveling";
+import { ControlRoomSkeleton, DashboardSkeleton, EmptyState } from "./components/ui";
+import { useAppQueries } from "./hooks/useAppQueries";
+import { useSessionStream } from "./hooks/useSessionStream";
+import { useTheme } from "./hooks/useTheme";
+import { loadStoredProfile, persistStoredProfile } from "./utils/profileStorage";
 
 const LoginPage = lazy(() => import("./components/LoginPage"));
 const SubjectBrowser = lazy(() => import("./components/SubjectBrowser"));
 const ControlRoom = lazy(() => import("./components/ControlRoom"));
 const ProfileSetup = lazy(() => import("./components/ProfileSetup"));
 
-function ViewLoader({ label = "Loading VidyaLoop workspace…" }: { label?: string }) {
+export type WorkspaceTab = "subjects" | "toolkit" | "labs" | "exam" | "autopilot" | "levels" | "community";
+
+function RequireProfile({
+  profile,
+  checkingAuth,
+  children,
+}: {
+  profile: Profile | null;
+  checkingAuth: boolean;
+  children: ReactNode;
+}) {
+  const location = useLocation();
+  if (!profile) {
+    if (checkingAuth) return <DashboardSkeleton />;
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  }
+  return <>{children}</>;
+}
+
+function SessionRoute({
+  profile,
+  info,
+  advanced,
+  theme,
+  onToggleTheme,
+  onToggleAdvanced,
+  onUpdateProfile,
+  onLogout,
+}: {
+  profile: Profile;
+  info: ReturnType<typeof useAppQueries>["infoQuery"]["data"];
+  advanced: boolean;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
+  onToggleAdvanced: () => void;
+  onUpdateProfile: (updater: (cur: Profile | null) => Profile | null) => void;
+  onLogout: () => void;
+}) {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [submitting, setSubmitting] = useState(false);
+
+  const { session, events, lesson, streamStatus, isLoading, error, refetch } = useSessionStream({
+    sessionId: id,
+    onUpdateProfile,
+  });
+
+  const handleAnswer = useCallback(
+    async (questionId: string, answer: number | string) => {
+      if (!session) return;
+      setSubmitting(true);
+      try {
+        await api.answer(session.id, questionId, answer);
+      } catch (err) {
+        toast.error((err as Error).message || "Failed to submit answer.");
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [session],
+  );
+
+  const handleGoHome = useCallback(() => {
+    navigate("/");
+  }, [navigate]);
+
   return (
-    <div className="mx-auto my-12 max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-      <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
-      <p className="text-xs font-semibold text-slate-600">{label}</p>
+    <div className="min-h-full">
+      <Header
+        info={info ?? null}
+        session={session}
+        streamStatus={streamStatus}
+        profile={profile}
+        advanced={advanced}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onToggleAdvanced={onToggleAdvanced}
+        onEditProfile={() => navigate("/profile")}
+        onGoHome={handleGoHome}
+        onLogout={onLogout}
+      />
+
+      {isLoading ? (
+        <ControlRoomSkeleton />
+      ) : error || !session ? (
+        <div className="mx-auto max-w-xl px-4 py-12">
+          <EmptyState
+            title="Session unavailable"
+            description={error?.message || "This learning session may have expired or does not exist."}
+            actionLabel="Retry loading"
+            onAction={() => void refetch()}
+            actionVariant="primary"
+          />
+          <div className="mt-4 text-center">
+            <button
+              type="button"
+              onClick={handleGoHome}
+              className="focus-ring text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300"
+            >
+              ← Back to VTU dashboard
+            </button>
+          </div>
+        </div>
+      ) : (
+        <Suspense fallback={<ControlRoomSkeleton />}>
+          <ControlRoom
+            session={session}
+            events={events}
+            lesson={lesson}
+            submitting={submitting}
+            advanced={advanced}
+            onAnswer={handleAnswer}
+            onRestart={handleGoHome}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
 
-const PROFILE_KEY = "vidyaloop.profile.v1";
-
-function loadProfile(): Profile | null {
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return null;
-    const p = JSON.parse(raw) as Partial<Profile>;
-    if (!p.name || !p.avatar || typeof p.avatar.skin !== "string" || !p.avatar.hair) {
-      return null;
-    }
-    return {
-      accountId: p.accountId,
-      usn: p.usn,
-      name: p.name,
-      cursus: "vtu_aiml_5",
-      niveau: NIVEAUX.vtu_aiml_5[0],
-      interests: Array.isArray(p.interests) ? p.interests : [],
-      avatar: p.avatar,
-      xp: typeof p.xp === "number" ? p.xp : 0,
-      communityId: p.communityId,
-      communityUsername: p.communityUsername,
-    };
-  } catch {
-    return null;
-  }
+function NotFoundView({ onGoHome }: { onGoHome: () => void }) {
+  return (
+    <div className="mx-auto max-w-xl px-4 py-16">
+      <EmptyState
+        title="404 — Page not found"
+        description="The VidyaLoop route you requested does not exist. Jump back to your VTU 5th Sem dashboard."
+        actionLabel="Go to Dashboard"
+        onAction={onGoHome}
+        actionVariant="primary"
+      />
+    </div>
+  );
 }
 
 export default function App() {
-  const [info, setInfo] = useState<RuntimeInfo | null>(null);
-  const [presets, setPresets] = useState<GoalPreset[]>([]);
-  const [curriculum, setCurriculum] = useState<CurriculumTree | null>(null);
-  const [stats, setStats] = useState<AggregateStats | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { theme, toggleTheme } = useTheme();
 
-  const [profile, setProfile] = useState<Profile | null>(() => loadProfile());
-  const [editingProfile, setEditingProfile] = useState(false);
-
-  const [session, setSession] = useState<SessionState | null>(null);
-  const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
-  const [events, setEvents] = useState<AgentEvent[]>([]);
-  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(() => loadStoredProfile());
   const [starting, setStarting] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [advanced, setAdvanced] = useState(false);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  const refreshStats = useCallback(() => {
-    api
-      .stats()
-      .then((r) => setStats(r.stats))
-      .catch(() => undefined);
-  }, []);
+  const { infoQuery, presetsQuery, curriculumQuery, statsQuery, meQuery, refreshStats } = useAppQueries(
+    Boolean(profile),
+  );
 
+  // Restore authenticated VTU cookie session if localStorage was cleared.
   useEffect(() => {
-    api
-      .info()
-      .then(setInfo)
-      .catch(() => undefined);
-    api
-      .presets()
-      .then((r) => setPresets(r.presets))
-      .catch(() => undefined);
-    api
-      .curriculum()
-      .then((r) => setCurriculum(r.curriculum))
-      .catch(() => undefined);
-    refreshStats();
+    if (profile || !meQuery.data) return;
+    const account = meQuery.data;
+    const restored: Profile = {
+      accountId: account.id,
+      usn: account.usn,
+      name: account.name,
+      cursus: "vtu_aiml_5",
+      niveau: account.niveau || NIVEAUX.vtu_aiml_5[0],
+      interests: account.interests,
+      avatar: account.avatar,
+      xp: account.xp,
+    };
+    persistStoredProfile(restored);
+    setProfile(restored);
+  }, [profile, meQuery.data]);
 
-    // Restore authenticated VTU cookie session if localStorage was cleared.
-    if (!loadProfile()) {
-      api
-        .meVtu()
-        .then(({ account }) => {
-          const restored: Profile = {
-            accountId: account.id,
-            usn: account.usn,
-            name: account.name,
-            cursus: "vtu_aiml_5",
-            niveau: account.niveau,
-            interests: account.interests,
-            avatar: account.avatar,
-            xp: account.xp,
-          };
-          localStorage.setItem(PROFILE_KEY, JSON.stringify(restored));
-          setProfile(restored);
-        })
-        .catch(() => undefined);
-    }
-  }, [refreshStats]);
-
+  // Surface critical curriculum load failure with a toast + retry action.
   useEffect(() => {
-    if (!session?.id) {
-      setStreamStatus(null);
-      return;
+    if (curriculumQuery.isError) {
+      toast.error("Could not load VTU curriculum.", {
+        id: "curriculum-load-error",
+        action: { label: "Retry", onClick: () => void curriculumQuery.refetch() },
+      });
     }
-    const close = streamSession(
-      session.id,
-      (e) => {
-        if (e.type === "snapshot") {
-          const next = e.data?.session as SessionState | undefined;
-          if (next) setSession((prev) => (prev && prev.id === next.id ? next : prev));
-          return;
-        }
-        setEvents((prev) => [...prev, e]);
-        if (e.type === "lesson" && e.data?.lesson) setLesson(e.data.lesson as Lesson);
-        if (e.type === "run.complete") {
-          refreshStats();
-          setSession((prev) => {
-            if (!prev) return prev;
-            const mastered = prev.plan?.concepts.filter((c) => c.status === "mastered") ?? [];
-            const avgMastery = mastered.length
-              ? mastered.reduce((s, c) => s + c.mastery, 0) / mastered.length
-              : 0;
-            const earned = computeSessionXp(mastered.length, avgMastery);
-            if (earned > 0) {
-              setProfile((p) => {
-                if (!p) return p;
-                const updated = { ...p, xp: p.xp + earned };
-                try {
-                  localStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
-                } catch {
-                  /* ignore storage errors */
-                }
-                if (p.accountId) {
-                  // Server already credited XP authoritatively in orchestrator; sync canonical value.
-                  api
-                    .meVtu()
-                    .then(({ account }) => {
-                      setProfile((cur) => {
-                        if (!cur) return cur;
-                        const synced = { ...cur, xp: account.xp };
-                        try {
-                          localStorage.setItem(PROFILE_KEY, JSON.stringify(synced));
-                        } catch {
-                          /* ignore */
-                        }
-                        return synced;
-                      });
-                    })
-                    .catch(() => undefined);
-                }
-                return updated;
-              });
-            }
-            return prev;
-          });
-        }
-      },
-      setStreamStatus,
-    );
-    return close;
-  }, [session?.id, refreshStats]);
+  }, [curriculumQuery.isError, curriculumQuery]);
 
   const saveProfile = useCallback((p: Profile) => {
-    try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
-    } catch {
-      /* ignore storage errors */
-    }
+    persistStoredProfile(p);
     if (p.accountId) {
-      api.updateVtuProfile({ name: p.name, interests: p.interests, avatar: p.avatar }).catch(() => undefined);
+      api
+        .updateVtuProfile({ name: p.name, interests: p.interests, avatar: p.avatar })
+        .catch((err) => toast.error((err as Error).message || "Could not sync profile to server."));
     }
     setProfile(p);
-    setEditingProfile(false);
   }, []);
+
+  const handleAuthenticated = useCallback(
+    (p: Profile) => {
+      saveProfile(p);
+      const from = (location.state as { from?: string } | null)?.from;
+      navigate(from && from !== "/login" ? from : "/", { replace: true });
+    },
+    [saveProfile, location.state, navigate],
+  );
 
   const handleLogout = useCallback(() => {
     api.logoutVtu().catch(() => undefined);
-    try {
-      localStorage.removeItem(PROFILE_KEY);
-    } catch {
-      /* ignore */
-    }
-    setSession(null);
-    setEvents([]);
-    setLesson(null);
-    setEditingProfile(false);
+    persistStoredProfile(null);
     setProfile(null);
-  }, []);
+    toast.success("Signed out of VidyaLoop");
+    navigate("/login", { replace: true });
+  }, [navigate]);
 
   const handleStart = useCallback(
     async (req: CreateSessionRequest) => {
       setStarting(true);
-      setErrorBanner(null);
       try {
         const enriched: CreateSessionRequest = profile
           ? {
@@ -225,16 +235,15 @@ export default function App() {
             }
           : req;
         const { session: created } = await api.createSession(enriched);
-        setEvents([]);
-        setLesson(null);
-        setSession(created);
+        void refreshStats();
+        navigate(`/session/${created.id}`);
       } catch (err) {
-        setErrorBanner((err as Error).message || "Could not start the session. Is the server running?");
+        toast.error((err as Error).message || "Could not start the session. Is the server running?");
       } finally {
         setStarting(false);
       }
     },
-    [profile],
+    [profile, navigate, refreshStats],
   );
 
   const handleStartCategory = useCallback(
@@ -255,116 +264,124 @@ export default function App() {
     [handleStart],
   );
 
-  const handleAnswer = useCallback(
-    async (questionId: string, answer: number | string) => {
-      if (!session) return;
-      setSubmitting(true);
-      setErrorBanner(null);
-      try {
-        await api.answer(session.id, questionId, answer);
-      } catch (err) {
-        setErrorBanner((err as Error).message || "Failed to submit answer.");
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [session],
-  );
-
-  const handleRestart = useCallback(() => {
-    setSession(null);
-    setEvents([]);
-    setLesson(null);
-    setErrorBanner(null);
-    refreshStats();
-  }, [refreshStats]);
-
-  if (!profile) {
-    return (
-      <Suspense fallback={<ViewLoader label="Loading VTU Portal…" />}>
-        <LoginPage onAuthenticated={saveProfile} />
-      </Suspense>
-    );
-  }
-
-  if (editingProfile) {
-    return (
+  const renderWorkspace = (tab: WorkspaceTab) => (
+    <RequireProfile profile={profile} checkingAuth={meQuery.isLoading}>
       <div className="min-h-full">
         <Header
-          info={info}
-          session={session}
-          streamStatus={streamStatus}
+          info={infoQuery.data ?? null}
           profile={profile}
           advanced={advanced}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           onToggleAdvanced={() => setAdvanced((v) => !v)}
-          onEditProfile={() => setEditingProfile(false)}
-          onGoHome={() => {
-            setEditingProfile(false);
-            handleRestart();
-          }}
+          onEditProfile={() => navigate("/profile")}
+          onGoHome={() => navigate("/")}
           onLogout={handleLogout}
         />
-        <Suspense fallback={<ViewLoader label="Loading profile editor…" />}>
-          <ProfileSetup initial={profile} onDone={saveProfile} onCancel={() => setEditingProfile(false)} />
+        <Suspense fallback={<DashboardSkeleton />}>
+          {profile && (
+            <SubjectBrowser
+              activeTab={tab}
+              curriculum={curriculumQuery.data ?? null}
+              curriculumLoading={curriculumQuery.isLoading}
+              curriculumError={curriculumQuery.error as Error | null}
+              onRetryCurriculum={() => void curriculumQuery.refetch()}
+              presets={presetsQuery.data ?? []}
+              info={infoQuery.data ?? null}
+              stats={statsQuery.data ?? null}
+              starting={starting}
+              profile={profile}
+              onStartCategory={handleStartCategory}
+              onStartGoal={handleStart}
+              onUpdateProfile={saveProfile}
+            />
+          )}
         </Suspense>
       </div>
-    );
-  }
+    </RequireProfile>
+  );
 
   return (
-    <div className="min-h-full">
-      <Header
-        info={info}
-        session={session}
-        streamStatus={streamStatus}
-        profile={profile}
-        advanced={advanced}
-        onToggleAdvanced={() => setAdvanced((v) => !v)}
-        onEditProfile={() => setEditingProfile(true)}
-        onGoHome={handleRestart}
-        onLogout={handleLogout}
-      />
+    <>
+      <Toaster richColors position="top-right" theme={theme} />
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            profile ? (
+              <Navigate to="/" replace />
+            ) : (
+              <Suspense fallback={<DashboardSkeleton />}>
+                <LoginPage onAuthenticated={handleAuthenticated} />
+              </Suspense>
+            )
+          }
+        />
 
-      {errorBanner && (
-        <div className="mx-auto mt-3 flex max-w-5xl items-center justify-between gap-3 rounded-xl border border-diagnostician/30 bg-diagnostician/5 px-4 py-2.5 text-sm text-diagnostician">
-          <span>{errorBanner}</span>
-          <button
-            type="button"
-            onClick={() => setErrorBanner(null)}
-            className="text-xs font-semibold underline hover:no-underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+        <Route path="/" element={renderWorkspace("subjects")} />
+        <Route path="/toolkit" element={renderWorkspace("toolkit")} />
+        <Route path="/labs" element={renderWorkspace("labs")} />
+        <Route path="/exam" element={renderWorkspace("exam")} />
+        <Route path="/autopilot" element={renderWorkspace("autopilot")} />
+        <Route path="/levels" element={renderWorkspace("levels")} />
+        <Route path="/community" element={renderWorkspace("community")} />
 
-      {session ? (
-        <Suspense fallback={<ViewLoader label="Opening Control Room…" />}>
-          <ControlRoom
-            session={session}
-            events={events}
-            lesson={lesson}
-            submitting={submitting}
-            advanced={advanced}
-            onAnswer={handleAnswer}
-            onRestart={handleRestart}
-          />
-        </Suspense>
-      ) : (
-        <Suspense fallback={<ViewLoader label="Loading VTU 5th Sem dashboard…" />}>
-          <SubjectBrowser
-            curriculum={curriculum}
-            presets={presets}
-            info={info}
-            stats={stats}
-            starting={starting}
-            profile={profile}
-            onStartCategory={handleStartCategory}
-            onStartGoal={handleStart}
-            onUpdateProfile={saveProfile}
-          />
-        </Suspense>
-      )}
-    </div>
+        <Route
+          path="/profile"
+          element={
+            <RequireProfile profile={profile} checkingAuth={meQuery.isLoading}>
+              {profile && (
+                <div className="min-h-full">
+                  <Header
+                    info={infoQuery.data ?? null}
+                    profile={profile}
+                    advanced={advanced}
+                    theme={theme}
+                    onToggleTheme={toggleTheme}
+                    onToggleAdvanced={() => setAdvanced((v) => !v)}
+                    onEditProfile={() => navigate("/")}
+                    onGoHome={() => navigate("/")}
+                    onLogout={handleLogout}
+                  />
+                  <Suspense fallback={<DashboardSkeleton />}>
+                    <ProfileSetup
+                      initial={profile}
+                      onDone={(updated) => {
+                        saveProfile(updated);
+                        toast.success("Profile updated");
+                        navigate("/");
+                      }}
+                      onCancel={() => navigate("/")}
+                    />
+                  </Suspense>
+                </div>
+              )}
+            </RequireProfile>
+          }
+        />
+
+        <Route
+          path="/session/:id"
+          element={
+            <RequireProfile profile={profile} checkingAuth={meQuery.isLoading}>
+              {profile && (
+                <SessionRoute
+                  profile={profile}
+                  info={infoQuery.data}
+                  advanced={advanced}
+                  theme={theme}
+                  onToggleTheme={toggleTheme}
+                  onToggleAdvanced={() => setAdvanced((v) => !v)}
+                  onUpdateProfile={setProfile}
+                  onLogout={handleLogout}
+                />
+              )}
+            </RequireProfile>
+          }
+        />
+
+        <Route path="*" element={<NotFoundView onGoHome={() => navigate("/")} />} />
+      </Routes>
+    </>
   );
 }

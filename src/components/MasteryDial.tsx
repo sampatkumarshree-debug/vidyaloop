@@ -8,13 +8,15 @@ export default function MasteryDial({ value }: { value: number }) {
   const dashOffset = CIRCUMFERENCE * (1 - normalized);
 
   return (
-    <div className="relative grid h-36 w-36 place-items-center">
-      <svg
-        className="h-full w-full -rotate-90"
-        viewBox="0 0 140 140"
-        role="img"
-        aria-label={`${percent}% mastery`}
-      >
+    <div
+      className="relative grid h-36 w-36 place-items-center"
+      role="progressbar"
+      aria-label="Overall session mastery"
+      aria-valuenow={percent}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <svg className="h-full w-full -rotate-90" viewBox="0 0 140 140" aria-hidden="true">
         <defs>
           <linearGradient
             id="mastery-dial-gradient"
@@ -28,7 +30,14 @@ export default function MasteryDial({ value }: { value: number }) {
             <stop offset="100%" stopColor="#059669" />
           </linearGradient>
         </defs>
-        <circle cx="70" cy="70" r={RADIUS} fill="none" stroke="#e2e8f0" strokeWidth={STROKE_WIDTH} />
+        <circle
+          cx="70"
+          cy="70"
+          r={RADIUS}
+          fill="none"
+          className="stroke-slate-200 dark:stroke-slate-700"
+          strokeWidth={STROKE_WIDTH}
+        />
         <circle
           cx="70"
           cy="70"
@@ -44,7 +53,9 @@ export default function MasteryDial({ value }: { value: number }) {
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">
         <div>
-          <div className="text-3xl font-extrabold tracking-tight text-slate-900">{percent}%</div>
+          <div className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+            {percent}%
+          </div>
           <div className="label mt-1">mastery</div>
         </div>
       </div>

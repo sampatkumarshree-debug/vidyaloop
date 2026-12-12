@@ -110,10 +110,10 @@ export default function ProfileSetup({
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
             VTU Engineer Profile Settings
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Customize your VTU AIML identity, avatar gear, and engineering interests.
           </p>
         </div>
@@ -129,9 +129,13 @@ export default function ProfileSetup({
         <div className="panel panel-pad flex flex-col items-center justify-center gap-3">
           <Avatar config={avatar} size={150} />
           <div className="text-center">
-            <div className="font-semibold text-slate-900">{name.trim() || "Your name"}</div>
+            <div className="font-semibold text-slate-900 dark:text-slate-100">
+              {name.trim() || "Your name"}
+            </div>
             {usn.trim() && (
-              <div className="font-mono text-xs font-semibold text-brand-600">{usn.trim().toUpperCase()}</div>
+              <div className="font-mono text-xs font-semibold text-brand-600 dark:text-brand-400">
+                {usn.trim().toUpperCase()}
+              </div>
             )}
             <div className="mt-0.5 text-xs text-slate-400">B.E. AIML · {niveau}</div>
           </div>
